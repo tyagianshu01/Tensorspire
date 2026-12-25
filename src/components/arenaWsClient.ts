@@ -71,7 +71,12 @@ export function writePlayerHandle(handle: string) {
 export function resolveArenaWsUrl(): string {
   const custom = import.meta.env.VITE_ARENA_WS_URL as string | undefined
   if (custom && custom.trim().length > 0) {
-    return custom.trim()
+    let url = custom.trim()
+    if (url.startsWith('https://')) url = `wss://${url.slice(8)}`
+    else if (url.startsWith('http://')) url = `ws://${url.slice(7)}`
+    if (url.endsWith('/')) url = url.slice(0, -1)
+    if (!url.endsWith('/ws/arena')) url = `${url}/ws/arena`
+    return url
   }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${proto}//${window.location.host}/ws/arena`
