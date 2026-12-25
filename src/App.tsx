@@ -1,15 +1,12 @@
-import type { User } from '@supabase/supabase-js'
 import {
   BarChart2,
   BookOpen,
   Bug,
   CheckCircle2,
-  Cloud,
   Compass,
   Flame,
   LayoutGrid,
   LayoutList,
-  LogOut,
   Search,
   Swords,
   X,
@@ -33,12 +30,10 @@ import {
   type WsConnectionStatus,
   writePlayerHandle,
 } from './components/arenaWsClient'
-import { AuthModal } from './components/AuthModal'
 import { DailyStreakBanner } from './components/DailyStreakBanner'
 import { Pagination } from './components/Pagination'
 import { TopicThumbnail } from './components/TopicThumbnail'
 import { TrackCard } from './components/TrackCard'
-import { supabase } from './lib/supabaseClient'
 import { ProblemWorkspace } from './ProblemWorkspace'
 import {
   appendArenaHistoryLocal,
@@ -47,7 +42,6 @@ import {
   ensureActivitySyncedWithSolved,
   getLocalDateKey,
   hydrateProgressFromDisk,
-  hydrateProgressFromSupabase,
   NOTE_KEY_PREFIX,
   readActiveArenaLocal,
   readActivityLocal,
@@ -57,7 +51,6 @@ import {
   readDraftLocal,
   readNoteLocal,
   recordActivityToday,
-  setActiveSupabaseUserId,
   writeActiveArenaLocal,
   writeArenaEloLocal,
   writeCompletedIdsLocal,
@@ -236,8 +229,6 @@ export function App() {
   const [playerHandle, setPlayerHandle] = useState<string>(readPlayerHandle)
   const [waitingRoom, setWaitingRoom] = useState<{ code: string; problemId: number } | null>(null)
   const [arenaError, setArenaError] = useState<string | null>(null)
-  const [authUser, setAuthUser] = useState<User | null>(null)
-  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false)
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const arenaSocketRef = useRef<ArenaSocketClient | null>(null)
@@ -247,13 +238,7 @@ export function App() {
 
   useEffect(() => {
     let active = true
-    const applyHydrated = (data: {
-      completedIds: number[]
-      notes: Record<string, string>
-      activityByDate?: Record<string, number>
-      arenaElo?: number
-      arenaHistory?: ArenaMatchRecord[]
-    }) => {
+    void hydrateProgressFromDisk().then((data) => {
       if (!active) return
       setSolvedIds(data.completedIds)
       if (data.activityByDate) setActivityByDate(data.activityByDate)
@@ -266,38 +251,9 @@ export function App() {
       if (diskNoted.length > 0) {
         setNotedIds((prev) => Array.from(new Set([...prev, ...diskNoted])))
       }
-    }
-
-    void hydrateProgressFromDisk().then(applyHydrated)
-
-    if (!supabase) {
-      return () => {
-        active = false
-      }
-    }
-
-    const syncSessionUser = (user: User | null) => {
-      if (!active) return
-      setAuthUser(user)
-      setActiveSupabaseUserId(user ? user.id : null)
-      if (user) {
-        void hydrateProgressFromSupabase(user.id).then((cloudData) => {
-          if (cloudData) applyHydrated(cloudData)
-        })
-      }
-    }
-
-    void supabase.auth.getSession().then(({ data }) => {
-      syncSessionUser(data.session?.user ?? null)
     })
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      syncSessionUser(session?.user ?? null)
-    })
-
     return () => {
       active = false
-      sub.subscription.unsubscribe()
     }
   }, [])
 
@@ -1347,36 +1303,6 @@ export function App() {
               )}
             </div>
 
-            {authUser ? (
-              <div className="auth-user-pill" title={`Cloud sync active (${authUser.email ?? 'Signed in'})`}>
-                <span className="auth-cloud-dot" aria-hidden="true" />
-                <span className="auth-user-label">
-                  {(authUser.email ?? 'Account').split('@')[0]}
-                </span>
-                <button
-                  type="button"
-                  className="auth-signout-btn"
-                  title="Sign out"
-                  aria-label="Sign out"
-                  onClick={() => {
-                    setActiveSupabaseUserId(null)
-                    void supabase?.auth.signOut()
-                  }}
-                >
-                  <LogOut size={13} strokeWidth={2} />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="btn-secondary header-auth-btn"
-                onClick={() => setAuthModalOpen(true)}
-              >
-                <Cloud size={13} strokeWidth={2} aria-hidden="true" />
-                <span>Sign in</span>
-              </button>
-            )}
-
             {nextRecommendedProblem && (
               <button
                 type="button"
@@ -1980,8 +1906,6 @@ export function App() {
           </section>
         )}
       </main>
-
-      <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   )
 }

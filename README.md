@@ -23,8 +23,7 @@ npm start
 
 - `npm run dev` attaches the local 1v1 Arena WebSocket hub at `/ws/arena` directly inside Vite dev mode.
 - `npm run build` followed by `npm start` runs `server/arenaServer.mjs` on `PORT` (default `3000`), serving the production `dist/` bundle, `/api/health`, `/api/progress` (localhost only), and live 1v1 WebSocket multiplayer at `/ws/arena`.
-- For split static frontend + separate Node WebSocket backend hosting, set `VITE_ARENA_WS_URL` (for example `wss://ws.webtensors.xyz/ws/arena`) at build time.
-- **Cloud Progress Sync (Supabase):** Run `supabase/schema.sql` in your Supabase SQL Editor, then set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (see `.env.example`) to enable user login and cross-device progress sync.
+- For split static frontend + separate Node WebSocket backend hosting, set `VITE_ARENA_WS_URL` (for example `wss://tensorspire-ws.onrender.com/ws/arena`) at build time.
 - `npm run verify:bank` verifies all 144 problems and their local test suites.
 
 See [agent.md](./agent.md) for the codebase map and runner troubleshooting, and [plan.md](./plan.md) for the product direction and implementation roadmap.

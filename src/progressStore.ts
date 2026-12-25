@@ -1,5 +1,3 @@
-import { supabase } from './lib/supabaseClient'
-
 export type ArenaMatchRecord = {
   id: string
   playedAt: string
@@ -49,11 +47,6 @@ export const ARENA_HISTORY_KEY = 'mlprob.arenaHistory.v1'
 export const ARENA_ACTIVE_KEY = 'mlprob.arenaActive.v1'
 
 let syncTimer: number | undefined
-let activeSupabaseUserId: string | null = null
-
-export function setActiveSupabaseUserId(userId: string | null) {
-  activeSupabaseUserId = userId
-}
 
 export function getLocalDateKey(date: Date = new Date()): string {
   const y = date.getFullYear()
@@ -280,27 +273,6 @@ export function readSnapshot(): PersistedProgress {
   }
 }
 
-async function pushProgressToSupabase(userId: string, snapshot: PersistedProgress): Promise<void> {
-  if (!supabase) return
-  try {
-    await supabase.from('user_progress').upsert(
-      {
-        user_id: userId,
-        completed_ids: snapshot.completedIds,
-        drafts: snapshot.drafts,
-        notes: snapshot.notes,
-        activity_by_date: snapshot.activityByDate ?? {},
-        arena_elo: snapshot.arenaElo ?? 1200,
-        arena_history: snapshot.arenaHistory ?? [],
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'user_id' },
-    )
-  } catch {
-    // Cloud sync errors leave localStorage intact cleanly.
-  }
-}
-
 export function scheduleDiskSync() {
   if (typeof window === 'undefined') return
   if (syncTimer !== undefined) {
@@ -308,17 +280,13 @@ export function scheduleDiskSync() {
   }
   syncTimer = window.setTimeout(() => {
     syncTimer = undefined
-    const snapshot = readSnapshot()
     void fetch('/api/progress', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(snapshot),
+      body: JSON.stringify(readSnapshot()),
     }).catch(() => {
       // Running as static build without local dev server; localStorage remains active.
     })
-    if (activeSupabaseUserId) {
-      void pushProgressToSupabase(activeSupabaseUserId, snapshot)
-    }
   }, 350)
 }
 
@@ -405,50 +373,6 @@ export async function hydrateProgressFromDisk(): Promise<PersistedProgress> {
     return mergeProgressSnapshots(local, remote)
   } catch {
     return local
-  }
-}
-
-type SupabaseProgressRow = {
-  completed_ids?: number[] | null
-  drafts?: Record<string, string> | null
-  notes?: Record<string, string> | null
-  activity_by_date?: Record<string, number> | null
-  arena_elo?: number | null
-  arena_history?: ArenaMatchRecord[] | null
-}
-
-export async function hydrateProgressFromSupabase(
-  userId: string,
-): Promise<PersistedProgress | null> {
-  if (!supabase) return null
-  const local = readSnapshot()
-  try {
-    const { data, error } = await supabase
-      .from('user_progress')
-      .select('completed_ids,drafts,notes,activity_by_date,arena_elo,arena_history')
-      .eq('user_id', userId)
-      .maybeSingle<SupabaseProgressRow>()
-
-    if (error) return null
-
-    if (!data) {
-      await pushProgressToSupabase(userId, local)
-      return local
-    }
-
-    const remote: Partial<PersistedProgress> = {
-      completedIds: Array.isArray(data.completed_ids) ? data.completed_ids : [],
-      drafts: data.drafts ?? {},
-      notes: data.notes ?? {},
-      activityByDate: data.activity_by_date ?? {},
-      arenaElo: typeof data.arena_elo === 'number' ? data.arena_elo : 1200,
-      arenaHistory: Array.isArray(data.arena_history) ? data.arena_history : [],
-    }
-    const merged = mergeProgressSnapshots(local, remote)
-    await pushProgressToSupabase(userId, merged)
-    return merged
-  } catch {
-    return null
   }
 }
 
