@@ -80,8 +80,8 @@ export function resolveArenaWsUrl(): string {
   }
   const host = window.location.hostname
   if (
-    host === 'tensorspire.pages.dev' ||
-    host.endsWith('.tensorspire.pages.dev') ||
+    host.endsWith('.pages.dev') ||
+    host.endsWith('.workers.dev') ||
     host === 'theprojectbox.xyz' ||
     host === 'www.theprojectbox.xyz'
   ) {
