@@ -199,9 +199,46 @@ function restoreInitialArenaMatch(): ArenaMatchState | null {
   }
 }
 
+function parseLocationNav(): { nav: PrimaryNavTab; problemId: number | null } {
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const rawProb = params.get('problem')
+    if (rawProb !== null) {
+      const pid = Number(rawProb)
+      if (Number.isInteger(pid) && problems.some((p) => p.id === pid)) {
+        const rawTab = params.get('tab')
+        const nav: PrimaryNavTab =
+          rawTab === 'tracks' || rawTab === 'arena' || rawTab === 'progress' ? rawTab : 'catalog'
+        return { nav, problemId: pid }
+      }
+    }
+    const rawTab = params.get('tab')
+    if (rawTab === 'tracks' || rawTab === 'arena' || rawTab === 'progress') {
+      return { nav: rawTab, problemId: null }
+    }
+  } catch {
+    // Ignore malformed location search cleanly.
+  }
+  return { nav: 'catalog', problemId: null }
+}
+
+function buildLocationRelativeUrl(nav: PrimaryNavTab, problemId: number | null): string {
+  const params = new URLSearchParams()
+  if (nav !== 'catalog') {
+    params.set('tab', nav)
+  }
+  if (problemId !== null) {
+    params.set('problem', String(problemId))
+  }
+  const qs = params.toString()
+  return qs ? `${window.location.pathname}?${qs}` : window.location.pathname
+}
+
 export function App() {
-  const [activeNav, setActiveNav] = useState<PrimaryNavTab>('catalog')
-  const [activeProblemId, setActiveProblemId] = useState<number | null>(null)
+  const initialLocation = useMemo(() => parseLocationNav(), [])
+  const [activeNav, setActiveNav] = useState<PrimaryNavTab>(initialLocation.nav)
+  const [activeProblemId, setActiveProblemId] = useState<number | null>(initialLocation.problemId)
+  const isApplyingPopStateRef = useRef<boolean>(false)
   const [solvedIds, setSolvedIds] = useState<number[]>(readCompletedIdsLocal)
   const [notedIds, setNotedIds] = useState<number[]>(() => readInitialNotedIds(problems))
   const [activityByDate, setActivityByDate] = useState<Record<string, number>>(() =>
@@ -256,6 +293,29 @@ export function App() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = parseLocationNav()
+      isApplyingPopStateRef.current = true
+      setActiveNav(next.nav)
+      setActiveProblemId(next.problemId)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  useEffect(() => {
+    if (isApplyingPopStateRef.current) {
+      isApplyingPopStateRef.current = false
+      return
+    }
+    const nextUrl = buildLocationRelativeUrl(activeNav, activeProblemId)
+    const currentUrl = `${window.location.pathname}${window.location.search}`
+    if (nextUrl !== currentUrl) {
+      window.history.pushState({ activeNav, activeProblemId }, '', nextUrl)
+    }
+  }, [activeNav, activeProblemId])
 
   const isArenaLive = arenaMatch !== null && arenaMatch.summary === null
   const shouldConnectArenaWs = activeNav === 'arena' || arenaMatch !== null
