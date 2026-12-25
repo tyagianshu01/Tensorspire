@@ -78,6 +78,15 @@ export function resolveArenaWsUrl(): string {
     if (!url.endsWith('/ws/arena')) url = `${url}/ws/arena`
     return url
   }
+  const host = window.location.hostname
+  if (
+    host === 'tensorspire.pages.dev' ||
+    host.endsWith('.tensorspire.pages.dev') ||
+    host === 'theprojectbox.xyz' ||
+    host === 'www.theprojectbox.xyz'
+  ) {
+    return 'wss://tensorspire-ws.onrender.com/ws/arena'
+  }
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${proto}//${window.location.host}/ws/arena`
 }
